@@ -133,17 +133,18 @@ These rules are not a general update-management feature. After obtaining the
 shell, back up the eMMC and configure a deliberate update policy before giving
 the device Internet access.
 
-### Clean automatic-update disable
+### Policy flags and installer guard
 
-After obtaining root, copy and run the included `disable-updates.sh` **on the
-C3X2**, for example:
+After obtaining root, copy both helpers and run `disable-updates.sh` **on the
+C3X2**:
 
 ```sh
-scp -i ~/.ssh/id_ed25519 disable-updates.sh root@DEVICE_IP:/var/tmp/
+scp -i ~/.ssh/id_ed25519 disable-updates.sh allow-update.sh \
+  root@DEVICE_IP:/var/tmp/
 ssh -i ~/.ssh/id_ed25519 root@DEVICE_IP 'sh /var/tmp/disable-updates.sh'
 ```
 
-It edits `/home/bticino/cfg/fw_manager` to add/update:
+The helper sets these integer keys in `/home/bticino/cfg/fw_manager`:
 
 ```ini
 [firwareUpdate]
@@ -151,20 +152,50 @@ auto_install=0
 auto_download=0
 ```
 
-These integer keys are present in the 1.1.5 and 1.2.1 `fw_manager` code and
-default to 1 when omitted. They disable the normal automatic download and
-install stages without killing the supervised manager. The script preserves the
-original under `extra/root-access`, syncs, restores the rootfs read-only, and
-does not reboot automatically. Reboot while still isolated from WAN to apply
-the startup policy.
+The section name is deliberately misspelled by the vendor. Both values survived
+a reboot on the physical 1.1.2 unit. **They are policy settings, not a download
+guarantee.** That unit later received an update notification and downloaded the
+complete 1.2.1 package while both values remained zero. No installation occurred
+during that observation.
 
-On the physical 1.1.2 unit, both zero values survived a deliberate reboot, the
-supervised `fw_manager` was running, and root SSH returned normally.
+For enforcement, the helper also guards the normal installer entry point:
 
-This optional hardening step modifies that one rootfs configuration file; the
-base rooting installer itself does not write the rootfs. Inspect any staged
-`extra/FW/UPGRADE.fwz` separately—the automatic flags do not roll back an
-already-running or explicit manual installation.
+```text
+/home/bticino/bin/dedrifupdater
+```
+
+It preserves the real binary as non-executable `dedrifupdater.original`, saves
+another non-executable copy and its SHA-256 under
+`extra/root-access/update-guard`, and installs a fail-closed wrapper. The wrapper
+records a blocked attempt and returns 126 without parsing a package, launching
+the original, or rebooting. The guard is active immediately;
+no service restart is required. The helper syncs and restores `/` read-only.
+
+This blocks the normal `fw_manager` cloud/UI/scheduled installation path, but not
+a root user deliberately running a preserved original or a separate recovery
+procedure. Downloads, notifications, and staged packages can still exist.
+
+Verify the guard before relying on it:
+
+```sh
+grep C3X2_UPDATE_GUARD_V1 /home/bticino/bin/dedrifupdater
+sha256sum /home/bticino/bin/dedrifupdater.original
+mount | grep ' on / '
+```
+
+For an **intentional** update, run:
+
+```sh
+ssh -i ~/.ssh/id_ed25519 root@DEVICE_IP 'sh /var/tmp/allow-update.sh'
+```
+
+This restores the original only after its hash and backup match, then turns the
+guard **off**. It does not change the policy flags, disable the constructor, or
+reboot. Do not run it until you intend to allow the next normal update request.
+Handle the constructor's anti-tamper firewall separately before an online update.
+
+The base rooting installer itself does not write the rootfs; these optional
+update-control helpers modify the updater configuration and installer path.
 
 ## Troubleshooting
 

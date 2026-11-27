@@ -1,5 +1,9 @@
 # Update controls
 
+Update notification, package download, and firmware installation are separate
+stages. A setting that affects one stage must not be presented as proof that the
+others are blocked.
+
 ## C300X 3.0.6
 
 The USB constructor installs the proven `SmartToolHLS` configuration:
@@ -13,7 +17,7 @@ ManageCloudRegistration=0
 ```
 
 - Blank `WebDispatcher=` disables the normal update-check/download flow.
-- `autoInstall=0` independently blocks automatic post-download installation.
+- `autoInstall=0` independently controls automatic post-download installation.
 - `autoInstall=0` alone does not prevent downloading.
 - Keep `TestMode=0`; test mode can obtain the dispatcher elsewhere.
 
@@ -34,7 +38,9 @@ research port is not included in this release.
 
 ## C3X2
 
-After obtaining root, run `c3x2/disable-updates.sh` on the device. It sets:
+### Policy flags are not enforcement
+
+`c3x2/disable-updates.sh` sets:
 
 ```ini
 /home/bticino/cfg/fw_manager
@@ -44,35 +50,111 @@ auto_download=0
 ```
 
 The section name is deliberately misspelled in the vendor implementation. Both
-keys are integers and default to 1 when omitted.
+keys are integers and default to 1 when omitted. Do not use the C300X
+SmartToolHLS names on C3X2, and do not place policy in `extra/94/fw_manager`,
+which contains runtime state.
 
-- `auto_download=0` suppresses the normal download after
-  `gateway.fwAvailable`.
-- `auto_install=0` prevents automatic installation after a download.
-- Do not use the C300X SmartToolHLS settings on C3X2.
-- Do not place these policy keys in `extra/94/fw_manager`; that file contains
-  runtime state, not policy.
+On the physical 1.1.2 unit, both zero values survived a deliberate reboot and
+`fw_manager` restarted normally. Later, with both values still zero, the unit:
 
-The helper preserves the original configuration, validates both values, syncs,
-and restores the rootfs read-only. Reboot while isolated from WAN so the
-supervised `fw_manager` reads the policy at startup.
+1. Received a notification advertising C3X2 1.2.1.
+2. Downloaded a 220,584,483-byte package to `extra/FW/UPGRADE.fwz`.
+3. Reported download completion without starting `dedrifupdater`.
 
-On the physical 1.1.2 unit, both zero values survived a deliberate reboot, the
-manager restarted normally, and root SSH returned.
+The repeated complete download retained SHA-256
+`0ee751fe1a0fbe30169d7aa7c05de2a0c0534f33fe638ce745287701413a4c67`.
 
-## What the settings do not cover
+Therefore **`auto_download=0` is not a reliable download block for this OTA
+flow**. No equivalent physical negative test has been made for every automatic
+or explicit installation request, so `auto_install=0` is retained only as
+defence in depth.
 
-These controls disable the normal automatic flow. They do not stop every explicit
-manual request, remove an already staged package, or roll back an installer that
-is already running. Inspect pending state separately.
+### Installer guard
 
-A no-WAN VLAN is an independent safeguard, but it is not equivalent to disabling
-the updater. It stops downloads only while the network policy persists and does
-not neutralize an already downloaded package.
+The same helper enforces a separate gate at the normal installer entry point:
+
+```text
+/home/bticino/bin/dedrifupdater
+```
+
+Copy and run both helpers on the rooted device:
+
+```sh
+scp -i ~/.ssh/id_ed25519 c3x2/disable-updates.sh c3x2/allow-update.sh \
+  root@DEVICE_IP:/var/tmp/
+ssh -i ~/.ssh/id_ed25519 root@DEVICE_IP 'sh /var/tmp/disable-updates.sh'
+```
+
+The disable helper:
+
+- Preserves the updater configuration under `extra/root-access`.
+- Calculates the real installer's SHA-256.
+- Preserves it as `/home/bticino/bin/dedrifupdater.original`.
+- Saves another version-specific copy under
+  `extra/root-access/update-guard/`.
+- Byte-compares and hashes both preserved copies.
+- Atomically installs a wrapper containing `C3X2_UPDATE_GUARD_V1`.
+- Syncs and restores the rootfs read-only.
+- Does not kill `fw_manager` or reboot.
+
+The wrapper fails closed. It records the last blocked invocation in
+`/var/tmp/c3x2-update-guard.last`, prints a refusal, and exits 126. It contains
+no command that executes the preserved original. The guard is active immediately
+and survives reboots; it does not depend on the USB constructor.
+
+Physical 1.1.2 validation with the 1.2.1 package staged confirmed all of the
+following:
+
+- Direct invocation returned 126 and the expected refusal.
+- The guard and preserved-original hash survived a clean reboot.
+- A fresh UI **Install now** request invoked the wrapper and produced its PID/PPID
+  marker, then returned to the update menu without starting the real installer
+  or rebooting.
+- The runtime entered `DownloadStatus=3`, the package remained staged, and `/`
+  remained read-only.
+
+This validates the normal UI/`fw_manager` path. It is not a claim about every
+possible recovery or root-initiated path.
+
+### Allowing an intentional update
+
+`allow-update.sh` verifies the preserved installer against its recorded SHA-256
+and independent backup, atomically restores it, verifies the final hash, and
+removes the temporary `.original` copy only after all checks pass. If a final
+check fails, it rolls the guard back into place. It does not change policy flags
+or reboot.
+
+```sh
+ssh -i ~/.ssh/id_ed25519 root@DEVICE_IP 'sh /var/tmp/allow-update.sh'
+```
+
+After this command, **the guard is off and the next normal update request can
+install firmware**. Run it only when an update is intended. The constructor's
+anti-tamper firewall is a separate issue and must be handled before an online
+update; allowing an update does not disable that firewall.
+
+### Scope and staged packages
+
+The guard covers the normal `fw_manager` path that invokes
+`/home/bticino/bin/dedrifupdater`. It does not stop:
+
+- Update notifications or downloads.
+- A root user deliberately running another preserved updater copy.
+- A separate recovery environment with its own updater.
+- An installer that was already running before the guard was installed.
+
+Inspect `extra/FW/UPGRADE.fwz` and updater processes separately. Removing a
+package is housekeeping, not a substitute for the installation gate.
+
+A no-WAN VLAN remains a useful independent safeguard, but it persists only while
+the network policy does and does not neutralize an already downloaded package.
+The constructor's anti-tamper WiFi rules also block general connectivity, but
+they are not an update-management feature and can trigger network supervision
+problems.
 
 Do not remove unrelated init services:
 
-- C3X2 `S20fwr_upgrade.sh` updates the auxiliary Cortex-M0, not the Linux system.
+- C3X2 `S20fwr_upgrade.sh` updates the auxiliary Cortex-M0, not Linux firmware.
 - C3X2 `S95dedrifu_env.sh` only records the kernel command line.
-- Killing the supervised manager is unnecessary once the correct policy keys are
-  installed.
+- Killing the supervised `fw_manager` is unnecessary and may cause supervision
+  failures.

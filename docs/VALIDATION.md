@@ -13,6 +13,17 @@
 - Public-key authentication produced a `root@pit` shell.
 - The update helper installed `auto_install=0` and `auto_download=0`; both values
   survived a deliberate reboot with `fw_manager` running normally.
+- With both values still zero, the device later downloaded the complete
+  220,584,483-byte 1.2.1 OTA package. This disproved download blocking by the
+  policy flags for that flow; no installation occurred during the download.
+- The fail-closed installer guard returned 126 on direct invocation with the
+  package staged, preserved the original hash, and survived a clean reboot.
+- A fresh UI **Install now** request produced the guard's invocation marker,
+  returned to the update menu, and entered `DownloadStatus=3` without running
+  the preserved installer, changing the package, or rebooting.
+- Offline fake-root tests cover guard installation, blocked execution,
+  idempotence, exact restoration, non-executable preserved copies, and tamper
+  rejection.
 
 ### Emulation
 

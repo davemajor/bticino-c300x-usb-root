@@ -12,9 +12,13 @@ for script in \
     "$ROOT/c300x/access/enable-root.sh" \
     "$ROOT/c300x/access/c300x-ssh" \
     "$ROOT/c3x2/install.sh" \
-    "$ROOT/c3x2/disable-updates.sh"; do
+    "$ROOT/c3x2/disable-updates.sh" \
+    "$ROOT/c3x2/allow-update.sh" \
+    "$ROOT/c3x2/tests/update-guard.sh"; do
     sh -n "$script"
 done
+
+sh "$ROOT/c3x2/tests/update-guard.sh"
 
 PYTHONPYCACHEPREFIX="$TMP/pycache" python3 -m py_compile \
     "$ROOT/c300x/source/build.py" "$ROOT/c3x2/source/build.py"

@@ -59,31 +59,35 @@ With the C3X2's `C300X2` volume mounted:
 Eject and reboot. The constructor starts public-key-only OpenSSH on WiFi and
 RNDIS. RNDIS uses `192.168.129.1`.
 
-To disable automatic updates after obtaining the C3X2 shell:
+To set the C3X2 policy flags and block its normal firmware installer:
 
 ```sh
-scp -i ~/.ssh/id_ed25519 c3x2/disable-updates.sh root@DEVICE_IP:/var/tmp/
+scp -i ~/.ssh/id_ed25519 c3x2/disable-updates.sh c3x2/allow-update.sh \
+  root@DEVICE_IP:/var/tmp/
 ssh -i ~/.ssh/id_ed25519 root@DEVICE_IP 'sh /var/tmp/disable-updates.sh'
 ```
 
-Reboot while the device remains isolated from WAN. Full instructions:
-`c3x2/README.md`.
+The guard blocks installation immediately; notifications and downloads may still
+occur. For an intentional update, `allow-update.sh` verifies and restores the
+original installer. Full instructions: `c3x2/README.md`.
 
 ## Update controls
 
 - **C300X:** the constructor installs `WebDispatcher=` and `autoInstall=0` in
   `/home/bticino/cfg/SmartToolHLS`.
 - **C3X2:** `c3x2/disable-updates.sh` sets `auto_download=0` and
-  `auto_install=0` in `/home/bticino/cfg/fw_manager`.
+  `auto_install=0`, then guards `/home/bticino/bin/dedrifupdater`. The flags are
+  not a download guarantee: a physical 1.1.2 unit downloaded 1.2.1 with both set
+  to zero. The guard is the installation enforcement mechanism.
 
-These settings have different implementations and are not interchangeable.
+The two generations have different implementations and are not interchangeable.
 See `docs/UPDATE_CONTROL.md`.
 
 ## Repository layout
 
 ```text
 c300x/                 C300X 3.0.6 installer, payload, access stage, and source
-c3x2/                  C3X2 installer, payload, update helper, and source
+c3x2/                  C3X2 installer, payload, update guard helpers, and source
 docs/                  Compatibility, validation, update controls, and recovery
 licenses/              Shared OpenSSL license materials
 tools/test.sh          Offline installer and syntax tests
@@ -103,8 +107,8 @@ make test
 ```
 
 The test creates a temporary key pair, installs each toolkit into a simulated
-USB volume, verifies all copied files, checks shell/Python syntax, and removes
-its temporary files.
+USB volume, verifies all copied files, checks shell/Python syntax, exercises the
+C3X2 update guard's block/restore/tamper paths, and removes its temporary files.
 
 To create distribution ZIPs:
 
@@ -122,8 +126,8 @@ protect the corresponding private key, and do not expose the device to an
 untrusted network. Read `SECURITY.md` before installation.
 
 The firmware's normal update path may overwrite modifications. Keep the device
-offline until the appropriate update-disable configuration is installed and
-verified after reboot.
+offline until the appropriate update controls are installed. On C3X2, verify
+that the installer guard is active rather than relying on policy flags alone.
 
 ## License and affiliation
 
