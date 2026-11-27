@@ -167,8 +167,8 @@ For enforcement, the helper also guards the normal installer entry point:
 It preserves the real binary as non-executable `dedrifupdater.original`, saves
 another non-executable copy and its SHA-256 under
 `extra/root-access/update-guard`, and installs a fail-closed wrapper. The wrapper
-records a blocked attempt and returns 126 without parsing a package, launching
-the original, or rebooting. The guard is active immediately;
+prints a refusal and returns 126 without writing files, parsing a package,
+launching the original, or rebooting. The guard is active immediately;
 no service restart is required. The helper syncs and restores `/` read-only.
 
 This blocks the normal `fw_manager` cloud/UI/scheduled installation path, but not

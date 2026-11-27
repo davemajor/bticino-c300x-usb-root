@@ -65,4 +65,30 @@ test "$TAMPER_STATUS" -ne 0
 grep -q C3X2_UPDATE_GUARD_V1 "$DEVICE/home/bticino/bin/dedrifupdater"
 test ! -e "$TMP/original-ran"
 
+# Force the post-replacement hash to fail. EXIT cleanup must roll back the guard.
+cp -p "$TMP/original" "$DEVICE/home/bticino/bin/dedrifupdater.original"
+chmod 600 "$DEVICE/home/bticino/bin/dedrifupdater.original"
+mkdir -p "$TMP/fakebin"
+REAL_SHA256SUM=$(command -v sha256sum)
+cat > "$TMP/fakebin/sha256sum" <<EOF
+#!/bin/sh
+STATE='$TMP/sha256-calls'
+N=0
+if [ -f "\$STATE" ]; then read -r N < "\$STATE"; fi
+N=\$((N + 1))
+printf '%s\n' "\$N" > "\$STATE"
+if [ "\$N" -eq 3 ]; then exit 1; fi
+exec '$REAL_SHA256SUM' "\$@"
+EOF
+chmod 755 "$TMP/fakebin/sha256sum"
+set +e
+PATH="$TMP/fakebin:$PATH" "$KIT/allow-update.sh" > "$TMP/rollback.out" 2>&1
+ROLLBACK_STATUS=$?
+set -e
+test "$ROLLBACK_STATUS" -ne 0
+grep -q 'guard rolled back' "$TMP/rollback.out"
+grep -q C3X2_UPDATE_GUARD_V1 "$DEVICE/home/bticino/bin/dedrifupdater"
+cmp "$TMP/original" "$DEVICE/home/bticino/bin/dedrifupdater.original"
+test ! -e "$TMP/original-ran"
+
 printf 'C3X2 update guard fake-root tests: PASS\n'

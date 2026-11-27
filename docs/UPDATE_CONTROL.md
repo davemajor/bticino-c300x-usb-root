@@ -97,19 +97,20 @@ The disable helper:
 - Syncs and restores the rootfs read-only.
 - Does not kill `fw_manager` or reboot.
 
-The wrapper fails closed. It records the last blocked invocation in
-`/var/tmp/c3x2-update-guard.last`, prints a refusal, and exits 126. It contains
-no command that executes the preserved original. The guard is active immediately
-and survives reboots; it does not depend on the USB constructor.
+The wrapper fails closed. It prints a refusal on stderr and exits 126 without
+creating files, starting subprocesses, or executing the preserved original. The
+guard is active immediately and survives reboots; it does not depend on the USB
+constructor. A temporary diagnostic invocation marker was used during physical
+validation and is not part of the released wrapper.
 
 Physical 1.1.2 validation with the 1.2.1 package staged confirmed all of the
 following:
 
 - Direct invocation returned 126 and the expected refusal.
 - The guard and preserved-original hash survived a clean reboot.
-- A fresh UI **Install now** request invoked the wrapper and produced its PID/PPID
-  marker, then returned to the update menu without starting the real installer
-  or rebooting.
+- A fresh UI **Install now** request invoked the wrapper, as recorded by the
+  temporary diagnostic PID/PPID marker, then returned to the update menu without
+  starting the real installer or rebooting.
 - The runtime entered `DownloadStatus=3`, the package remained staged, and `/`
   remained read-only.
 

@@ -143,10 +143,7 @@ GUARD_TMP=$UPDATER.guard.$$
 cat > "$GUARD_TMP" <<'EOF'
 #!/bin/sh
 # C3X2_UPDATE_GUARD_V1
-# Fail closed: no subprocesses, package parsing, or reboot.
-if [ "${C3X2_TEST_MODE:-}" != 1 ]; then
-    printf '%s\n' "C3X2 update guard: blocked dedrifupdater pid=$$ ppid=${PPID:-unknown}" > /var/tmp/c3x2-update-guard.last 2>/dev/null || true
-fi
+# Fail closed: no subprocesses, file writes, package parsing, or reboot.
 printf '%s\n' "C3X2 update guard: blocked dedrifupdater pid=$$" >&2
 printf '%s\n' "Run allow-update.sh as root only for an intentional firmware update." >&2
 exit 126
@@ -157,11 +154,6 @@ if ! grep -q "$GUARD_MARKER" "$UPDATER"; then
     echo "Guard verification failed after installation." >&2
     exit 1
 fi
-if [ -z "$ROOT" ]; then
-    : > /var/tmp/c3x2-update-guard.last
-    chmod 600 /var/tmp/c3x2-update-guard.last
-fi
-
 # Replace policy configuration atomically only after the guard is verified.
 TMP=$CONFIG.disable-updates.$$
 awk '

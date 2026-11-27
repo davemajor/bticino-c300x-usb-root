@@ -11,6 +11,8 @@ GUARD_DIR=$ROOT/home/bticino/cfg/extra/root-access/update-guard
 HASH_FILE=$GUARD_DIR/active.sha256
 GUARD_MARKER=C3X2_UPDATE_GUARD_V1
 REMOUNT_NEEDED=0
+ROLLBACK_REQUIRED=0
+GUARD_SAVE=''
 
 if [ -n "$ROOT" ]; then
     if [ "${C3X2_TEST_MODE:-}" != 1 ] || [ "$ROOT" = / ]; then
@@ -26,6 +28,15 @@ cleanup()
 {
     STATUS=$?
     trap - EXIT HUP INT TERM
+    if [ "$ROLLBACK_REQUIRED" -eq 1 ]; then
+        if [ -n "$GUARD_SAVE" ] && [ -f "$GUARD_SAVE" ] && mv "$GUARD_SAVE" "$UPDATER"; then
+            ROLLBACK_REQUIRED=0
+            echo "Installer restoration was interrupted or failed; guard rolled back." >&2
+        else
+            echo "ERROR: could not roll back the installer guard." >&2
+        fi
+        if [ "$STATUS" -eq 0 ]; then STATUS=1; fi
+    fi
     if [ "$REMOUNT_NEEDED" -eq 1 ]; then
         if ! mount -o remount,ro /; then
             echo "ERROR: could not restore / read-only." >&2
@@ -116,35 +127,33 @@ if [ "$TMP_SHA" != "$EXPECTED_SHA" ]; then
 fi
 
 # Keep an executable rollback guard and the real copy until every final check
-# succeeds. Any post-replacement failure restores the guard, not an open path.
+# succeeds. EXIT cleanup covers verification failures, signals, and other exits.
 cp -p "$UPDATER" "$GUARD_SAVE"
 chmod 755 "$GUARD_SAVE"
+ROLLBACK_REQUIRED=1
 mv "$TMP" "$UPDATER"
 
 RESTORED_SHA=''
 if ! RESTORED_SHA=$(sha256_of "$UPDATER"); then
-    mv "$GUARD_SAVE" "$UPDATER"
-    echo "Could not verify the restored installer; guard rolled back." >&2
+    echo "Could not verify the restored installer; restoring the guard." >&2
     exit 1
 fi
 if [ "$RESTORED_SHA" != "$EXPECTED_SHA" ]; then
-    mv "$GUARD_SAVE" "$UPDATER"
-    echo "Restored installer failed final SHA-256 verification; guard rolled back." >&2
+    echo "Restored installer failed final SHA-256 verification; restoring the guard." >&2
     exit 1
 fi
 if grep -q "$GUARD_MARKER" "$UPDATER" 2>/dev/null; then
-    mv "$GUARD_SAVE" "$UPDATER"
-    echo "Guard marker remains after restoration; guard rolled back." >&2
+    echo "Guard marker remains after restoration; restoring the guard." >&2
     exit 1
 else
     STATUS=$?
     if [ "$STATUS" -gt 1 ]; then
-        mv "$GUARD_SAVE" "$UPDATER"
-        echo "Could not verify guard removal; guard rolled back." >&2
+        echo "Could not verify guard removal; restoring the guard." >&2
         exit 1
     fi
 fi
 
+ROLLBACK_REQUIRED=0
 rm -f "$GUARD_SAVE" "$REAL_UPDATER"
 if [ -z "$ROOT" ]; then
     chown root:root "$UPDATER"

@@ -18,9 +18,10 @@
   policy flags for that flow; no installation occurred during the download.
 - The fail-closed installer guard returned 126 on direct invocation with the
   package staged, preserved the original hash, and survived a clean reboot.
-- A fresh UI **Install now** request produced the guard's invocation marker,
-  returned to the update menu, and entered `DownloadStatus=3` without running
-  the preserved installer, changing the package, or rebooting.
+- A fresh UI **Install now** request was recorded by a temporary diagnostic
+  invocation marker, returned to the update menu, and entered `DownloadStatus=3`
+  without running the preserved installer, changing the package, or rebooting.
+  The diagnostic marker is not part of the released wrapper.
 - Offline fake-root tests cover guard installation, blocked execution,
   idempotence, exact restoration, non-executable preserved copies, and tamper
   rejection.
