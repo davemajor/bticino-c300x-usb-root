@@ -1,0 +1,14 @@
+.DS_Store
+__pycache__/
+*.pyc
+dist/
+*.log
+*.img
+*.img.gz
+*.ext4
+*.fwz
+backups/
+*.partial
+*.partial.*
+id_*
+*.pem

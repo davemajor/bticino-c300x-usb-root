@@ -1,0 +1,140 @@
+# C300X USB root
+
+Local-root toolkits for the BTicino Classe 300X and Classe 300X v2.
+
+The repository name uses **C300X** for the previous-generation i.MX6 device.
+The newer PX30 device is called **C3X2**, matching its vendor firmware prefix
+(`C3X2_1_2_1.fwz`). "C3CX2" is not used.
+
+## Supported targets
+
+| Toolkit | Device | Firmware | Validation |
+| --- | --- | --- | --- |
+| `c300x/` | Classe 300X, 344642, i.MX6 Solo, ARMhf | 3.0.6 | Physical root SSH, update blocking, and persistence after constructor removal confirmed |
+| `c3x2/` | Classe 300X v2, 344743, Rockchip PX30, AArch64 | 1.1.2 | Physical root constructor and public-key OpenSSH confirmed |
+| `c3x2/` | Same | 1.0.8, 1.1.5, 1.2.1 | Vulnerable by direct firmware analysis; not physically tested |
+| C300X 2.0.2 | Previous generation | 2.0.2 | **Excluded from this release**; a separate `libcrypto.so.1.0.2` port is required |
+
+The current public C3X2 firmware is 1.2.1 as of 2026-11-27. A device-specific
+OTA manifest is not public, so staged rollouts remain possible.
+
+See `docs/COMPATIBILITY.md` for the full matrix and `docs/VALIDATION.md` for the
+physical and emulation evidence.
+
+## Quick start
+
+Use only on your own device. Keep it off the Internet while installing or
+testing, and back up its storage first.
+
+### C300X 3.0.6
+
+With the normal unit's `C300X` volume mounted:
+
+```sh
+./c300x/install.sh /Volumes/C300X ~/.ssh/id_ed25519.pub
+```
+
+Eject and perform an orderly shutdown through the normal UI. Do not power-cut
+immediately after copying. On the next boot, the constructor installs
+public-key-only Dropbear access, disables automatic updates, suppresses the
+reduced-operations branch, and restores the rootfs read-only.
+
+Connect using the matching private key:
+
+```sh
+ssh -i ~/.ssh/id_ed25519 -o IdentitiesOnly=yes root@DEVICE_IP
+```
+
+After confirming the persistent rc5 startup link, the USB constructor can be
+disabled without losing SSH. Full instructions: `c300x/README.md`.
+
+### C3X2
+
+With the C3X2's `C300X2` volume mounted:
+
+```sh
+./c3x2/install.sh /Volumes/C300X2 ~/.ssh/id_ed25519.pub
+```
+
+Eject and reboot. The constructor starts public-key-only OpenSSH on WiFi and
+RNDIS. RNDIS uses `192.168.129.1`.
+
+To disable automatic updates after obtaining the C3X2 shell:
+
+```sh
+scp -i ~/.ssh/id_ed25519 c3x2/disable-updates.sh root@DEVICE_IP:/var/tmp/
+ssh -i ~/.ssh/id_ed25519 root@DEVICE_IP 'sh /var/tmp/disable-updates.sh'
+```
+
+Reboot while the device remains isolated from WAN. Full instructions:
+`c3x2/README.md`.
+
+## Update controls
+
+- **C300X:** the constructor installs `WebDispatcher=` and `autoInstall=0` in
+  `/home/bticino/cfg/SmartToolHLS`.
+- **C3X2:** `c3x2/disable-updates.sh` sets `auto_download=0` and
+  `auto_install=0` in `/home/bticino/cfg/fw_manager`.
+
+These settings have different implementations and are not interchangeable.
+See `docs/UPDATE_CONTROL.md`.
+
+## Repository layout
+
+```text
+c300x/                 C300X 3.0.6 installer, payload, access stage, and source
+c3x2/                  C3X2 installer, payload, update helper, and source
+docs/                  Compatibility, validation, update controls, and recovery
+licenses/              Shared OpenSSL license materials
+tools/test.sh          Offline installer and syntax tests
+tools/package.sh       Creates per-device ZIP archives under dist/
+```
+
+No private keys, firmware packages, device backups, or raw hardware logs are
+included. OpenSSL companion libraries are included with their license notices.
+
+## Test and package
+
+Installation requires no compiler. Offline tests require a POSIX shell, Python 3,
+and `ssh-keygen`:
+
+```sh
+make test
+```
+
+The test creates a temporary key pair, installs each toolkit into a simulated
+USB volume, verifies all copied files, checks shell/Python syntax, and removes
+its temporary files.
+
+To create distribution ZIPs:
+
+```sh
+make package
+```
+
+This runs the tests and writes device-specific archives and SHA-256 checksums
+under `dist/`.
+
+## Security
+
+Both toolkits intentionally create persistent root access. Use public keys,
+protect the corresponding private key, and do not expose the device to an
+untrusted network. Read `SECURITY.md` before installation.
+
+The firmware's normal update path may overwrite modifications. Keep the device
+offline until the appropriate update-disable configuration is installed and
+verified after reboot.
+
+## License and affiliation
+
+The project source is under the MIT license in `LICENSE`. Included
+OpenSSL-derived libraries retain the notices in `licenses/`.
+
+This is independent research and is not affiliated with or endorsed by BTicino,
+Legrand, NXP, Rockchip, or Home Assistant.
+
+## Support this work
+
+If this has been valuable for you, you can say thanks here:
+
+[![ko-fi](https://ko-fi.com/img/githubbutton_sm.svg)](https://ko-fi.com/B0B6DU4A3)
