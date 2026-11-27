@@ -14,11 +14,14 @@ for script in \
     "$ROOT/c3x2/install.sh" \
     "$ROOT/c3x2/disable-updates.sh" \
     "$ROOT/c3x2/allow-update.sh" \
-    "$ROOT/c3x2/tests/update-guard.sh"; do
+    "$ROOT/c3x2/enable-normal-network.sh" \
+    "$ROOT/c3x2/tests/update-guard.sh" \
+    "$ROOT/c3x2/tests/normal-network.sh"; do
     sh -n "$script"
 done
 
 sh "$ROOT/c3x2/tests/update-guard.sh"
+sh "$ROOT/c3x2/tests/normal-network.sh"
 
 PYTHONPYCACHEPREFIX="$TMP/pycache" python3 -m py_compile \
     "$ROOT/c300x/source/build.py" "$ROOT/c3x2/source/build.py"
@@ -46,6 +49,9 @@ for kit in c300x c3x2; do
         cmp "$ROOT/c300x/access/enable-root.sh" "$volume/lib/enable-root.sh"
     else
         cmp "$ROOT/c3x2/payload/sshd_config" "$volume/lib/sshd_config"
+        for helper in disable-updates.sh allow-update.sh enable-normal-network.sh; do
+            cmp "$ROOT/c3x2/$helper" "$volume/lib/$helper"
+        done
     fi
     printf '%s simulated-volume install: PASS\n' "$kit"
 done

@@ -25,8 +25,10 @@ persistent root access and can affect a door-entry security device.
 
 Firmware updates can overwrite the rootfs and remove local modifications. The
 C300X constructor installs the proven SmartToolHLS update-disable settings. The
-C3X2 package includes a separate helper for its `fw_manager` settings. Verify the
-settings after reboot before restoring WAN access.
+current C3X2 constructor sets its policy flags and installs the fail-closed
+installer guard before enabling normal networking. Downloads and notifications
+can still occur, so verify `C3X2_UPDATE_GUARD_V1` after every firmware update or
+reinstallation; do not rely on the flags alone.
 
 The stock update mechanisms and any local staged package are separate. Inspect
 an already downloaded `UPGRADE.fwz` before rebooting after a recovery or policy

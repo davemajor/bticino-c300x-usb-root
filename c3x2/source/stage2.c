@@ -137,6 +137,34 @@ static int allow_wlan_ssh(const char *chain, const char *interface_option,
     return EIO;
 }
 
+static int run_helper(const char *path)
+{
+    pid_t child;
+    int child_status;
+
+    child = fork();
+    if (child < 0)
+        return errno;
+    if (child == 0) {
+        char *arguments[] = {
+            (char *)"/bin/sh", (char *)path, NULL
+        };
+
+        (void)setenv("LD_LIBRARY_PATH", "/usr/lib:/lib", 1);
+        (void)unsetenv("C3X2_ROOT");
+        (void)unsetenv("C3X2_TEST_MODE");
+        execv(arguments[0], arguments);
+        _exit(127);
+    }
+    while (waitpid(child, &child_status, 0) < 0) {
+        if (errno != EINTR)
+            return errno;
+    }
+    if (WIFEXITED(child_status))
+        return WEXITSTATUS(child_status);
+    return EIO;
+}
+
 static int launch_sshd(void)
 {
     pid_t child;
@@ -200,6 +228,15 @@ static void c3x2_stage2(void)
         error = copy_file(SOURCE_DIR "/authorized_keys",
                           DEST_DIR "/authorized_keys", 0600);
     if (!error)
+        error = copy_file(SOURCE_DIR "/disable-updates.sh",
+                          DEST_DIR "/disable-updates.sh", 0600);
+    if (!error)
+        error = copy_file(SOURCE_DIR "/allow-update.sh",
+                          DEST_DIR "/allow-update.sh", 0600);
+    if (!error)
+        error = copy_file(SOURCE_DIR "/enable-normal-network.sh",
+                          DEST_DIR "/enable-normal-network.sh", 0600);
+    if (!error)
         error = make_directory("/var/run/sshd", 0755);
     if (error) {
         status("stage2 setup failed", error);
@@ -218,6 +255,17 @@ static void c3x2_stage2(void)
         return;
     }
     status("sshd launched", 0);
+
+    /* Keep WAN closed unless the installation gate succeeds. Once guarded,
+       disable the anti-tamper branch so normal networking cannot loop Netatmo. */
+    error = run_helper(DEST_DIR "/disable-updates.sh");
+    status("update guard setup", error);
+    if (!error) {
+        error = run_helper(DEST_DIR "/enable-normal-network.sh");
+        status("normal network setup", error);
+    } else {
+        status("normal network setup skipped; update guard failed", error);
+    }
 
     /* Capture early startup diagnostics before USB gadget export unmounts FAT. */
     sleep(2);

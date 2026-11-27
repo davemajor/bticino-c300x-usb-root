@@ -65,9 +65,18 @@ if ! grep -q '^\[firwareUpdate\]$' "$CONFIG"; then
     exit 1
 fi
 
+CONFIG_SHA=$(sha256_of "$CONFIG") || {
+    echo "Could not calculate the updater-configuration SHA-256." >&2
+    exit 1
+}
+VERSIONED_BACKUP=$BACKUP_DIR/fw_manager.$CONFIG_SHA.before-disable-updates
 mkdir -p "$BACKUP_DIR" "$GUARD_DIR"
 if [ ! -f "$BACKUP" ]; then
     cp -p "$CONFIG" "$BACKUP"
+fi
+if [ ! -f "$VERSIONED_BACKUP" ]; then
+    cp -p "$CONFIG" "$VERSIONED_BACKUP"
+    chmod 600 "$VERSIONED_BACKUP"
 fi
 
 if [ -z "$ROOT" ]; then

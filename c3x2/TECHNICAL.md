@@ -6,7 +6,7 @@
 - Rockchip PX30, Cortex-A35, aarch64.
 - Poky/Yocto 4.0.23, sysvinit.
 - eMMC `mmcblk2`; rootfs `p9`; writable `extra` `p10`.
-- Tested physical firmware: **1.1.2**.
+- Tested physical firmware: **1.1.2 and 1.2.1**.
 - Available analyzed images: **1.0.8, 1.1.5, 1.2.1**.
 
 ## Vulnerability chain
@@ -47,7 +47,7 @@ SHA-256 7c9e2160810f169ed223655d905e7b01dfee593ddae69441884df5cb0b7945b2
 ```
 
 The same startup script and `ums_ro=0` configuration are present in all three.
-Physical 1.1.2 execution confirms that the intermediate version is vulnerable.
+Physical execution confirms both 1.1.2 and the current 1.2.1 release.
 
 ## Shim construction
 
@@ -65,10 +65,11 @@ version-metadata errors.
 The first constructor per boot:
 
 1. Creates `/home/bticino/cfg/extra/root-access`.
-2. Copies the supplied SSH configuration and public key there.
-3. Creates `/var/run/sshd`.
-4. Starts `/usr/sbin/sshd` in a double-forked process.
-5. Writes status and early PID/log files to the USB-key image.
+2. Copies the supplied SSH configuration, public key, and setup helpers there.
+3. Creates `/var/run/sshd` and starts `/usr/sbin/sshd` in a double-forked process.
+4. Runs `disable-updates.sh` with a clean stock-library environment.
+5. Only if the guard succeeds, runs `enable-normal-network.sh`.
+6. Restores the rootfs read-only and writes status/PID/log files to the USB image.
 
 The alternate configuration uses:
 
@@ -91,26 +92,29 @@ OpenSSH is exec'd with absolute `argv[0]` `/usr/sbin/sshd`; a basename causes
 uses `LD_LIBRARY_PATH=/usr/lib:/lib` so the daemon does not retain FAT-backed
 library mappings during gadget export.
 
-## Firewall
+## Firewall and update guard
 
-The stock `/etc/network/if-pre-up.d/iptables` permits TCP 22 only on `usb0`.
-It also contains an anti-tamper branch when the USB `lib/` directory is
-non-empty:
+The stock IPv4/IPv6 `if-pre-up.d` scripts exit early when USB `lib/` is non-empty,
+adding `wlan0` input/output drops. Repeated gateway failure caused ConnMan and
+Netatmo restarts; after repeated short Netatmo runs, its wrapper exited and the
+supervisor rebooted the unit.
 
-```sh
-iptables -A INPUT -i wlan0 -j DROP
-iptables -A OUTPUT -o wlan0 -j DROP
-```
+The constructor first installs a fail-closed wrapper at
+`/home/bticino/bin/dedrifupdater`, preserving hash-verified non-executable
+originals. It then changes only the exact anti-tamper condition to `if false` in
+both firewall scripts. Their normal firewall bodies remain intact.
 
-The constructor inserts these ahead of existing drops:
+To preserve WiFi root SSH across firewall reinitialization, both scripts also
+receive:
 
 ```sh
 iptables -I INPUT 1 -i wlan0 -p tcp --dport 22 -j ACCEPT
 iptables -I OUTPUT 1 -o wlan0 -p tcp --sport 22 -j ACCEPT
 ```
 
-Only WiFi SSH traffic is exempted. RNDIS uses `192.168.129.1/30` and is permitted
-by the stock firewall.
+The IPv6 helper emits the equivalent `ip6tables` rules. Active anti-tamper drops
+are removed, originals are preserved under `extra/root-access/network-fix`, and
+`/` returns to read-only. RNDIS remains available at `192.168.129.1/30`.
 
 ## Validation history
 
@@ -122,6 +126,13 @@ by the stock firewall.
 5. Physical stage 2 reached `Server listening on 0.0.0.0 port 22`.
 6. WiFi firewall exceptions were confirmed on hardware.
 7. Physical SSH returned an interactive `root@pit` shell.
+8. The official 1.2.1 OTA package completed its signed update/recovery flow.
+9. The existing constructor rooted physical 1.2.1 and accepted the update guard.
+10. The network helper survived a full 1.2.1 reboot with root SSH, gateway/DNS,
+    no anti-tamper drops, and no new Netatmo restart loop.
+11. Starting from restored stock updater/firewall/configuration, the revised
+    constructor automatically produced `update guard setup error=0` and
+    `normal network setup error=0` on physical 1.2.1.
 
 The UART and hardware proof artifacts are retained in the research workspace;
 they are not required by this release.
@@ -129,8 +140,9 @@ they are not required by this release.
 ## Scope and recovery
 
 The method does not defeat or modify secure boot and does not require Maskrom.
-It does not rely on the RSA UART challenge or a cracked password. The stock
-rootfs can remain read-only and unchanged.
+It does not rely on the RSA UART challenge or a cracked password. Device setup
+changes only the updater configuration/installer and two firewall scripts; it
+preserves originals and restores the rootfs read-only.
 
 Removing the USB-key `lib/` files disables the constructor on the next boot.
 The alternate SSH configuration under `extra/root-access` is persistent until

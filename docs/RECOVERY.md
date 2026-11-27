@@ -58,6 +58,18 @@ C3X2's alternate OpenSSH instance deliberately uses `StrictModes no` because the
 vendor changes ownership of the `extra` hierarchy to `bticino:bticino`. The key
 file itself remains mode 0600.
 
+## C3X2 network/Netatmo reboot loop
+
+With an older SSH-only C3X2 payload, a non-empty `lib/` activates the stock
+anti-tamper firewall. Persistent logs may show gateway-ping failures followed by
+`REBOOT (bt_netatmo.sh)`. This is a software supervision reboot, not proof of a
+hardware watchdog fault.
+
+Apply the current `enable-normal-network.sh` from a root shell, or install the
+current constructor payload. It installs the update guard first, disables only
+the anti-tamper branch, and preserves normal IPv4/IPv6 firewall and SSH rules.
+Verify `C3X2_NORMAL_NETWORK_V1` and `C3X2_LOCAL_ROOT_SSH_V1` after reboot.
+
 ## Rootfs and recovery
 
 The supported installations restore the rootfs to read-only after making their

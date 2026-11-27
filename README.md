@@ -11,8 +11,8 @@ The newer PX30 device is called **C3X2**, matching its vendor firmware prefix
 | Toolkit | Device | Firmware | Validation |
 | --- | --- | --- | --- |
 | `c300x/` | Classe 300X, 344642, i.MX6 Solo, ARMhf | 3.0.6 | Physical root SSH, update blocking, and persistence after constructor removal confirmed |
-| `c3x2/` | Classe 300X v2, 344743, Rockchip PX30, AArch64 | 1.1.2 | Physical root constructor and public-key OpenSSH confirmed |
-| `c3x2/` | Same | 1.0.8, 1.1.5, 1.2.1 | Vulnerable by direct firmware analysis; not physically tested |
+| `c3x2/` | Classe 300X v2, 344743, Rockchip PX30, AArch64 | 1.1.2, 1.2.1 | Physical root constructor and public-key OpenSSH confirmed; installer guard tested |
+| `c3x2/` | Same | 1.0.8, 1.1.5 | Vulnerable by direct firmware analysis; not physically tested |
 | C300X 2.0.2 | Previous generation | 2.0.2 | **Excluded from this release**; a separate `libcrypto.so.1.0.2` port is required |
 
 The current public C3X2 firmware is 1.2.1 as of 2026-11-27. A device-specific
@@ -56,10 +56,14 @@ With the C3X2's `C300X2` volume mounted:
 ./c3x2/install.sh /Volumes/C300X2 ~/.ssh/id_ed25519.pub
 ```
 
-Eject and reboot. The constructor starts public-key-only OpenSSH on WiFi and
-RNDIS. RNDIS uses `192.168.129.1`.
+Eject and reboot. The constructor starts public-key-only OpenSSH, installs the
+firmware-update guard, and disables the stock anti-tamper branch while retaining
+the normal IPv4/IPv6 firewall. WiFi and RNDIS SSH are supported; RNDIS uses
+`192.168.129.1`. This prevents the network/Netatmo reboot loop seen with the old
+SSH-only firewall exception.
 
-To set the C3X2 policy flags and block its normal firmware installer:
+The current installer applies update blocking automatically. To reapply it after
+a later firmware update or on an older rooted installation:
 
 ```sh
 scp -i ~/.ssh/id_ed25519 c3x2/disable-updates.sh c3x2/allow-update.sh \
@@ -69,7 +73,8 @@ ssh -i ~/.ssh/id_ed25519 root@DEVICE_IP 'sh /var/tmp/disable-updates.sh'
 
 The guard blocks installation immediately; notifications and downloads may still
 occur. For an intentional update, `allow-update.sh` verifies and restores the
-original installer. Full instructions: `c3x2/README.md`.
+original installer. Older rooted installs can apply `enable-normal-network.sh`
+separately. Full instructions: `c3x2/README.md`.
 
 ## Update controls
 
@@ -78,7 +83,8 @@ original installer. Full instructions: `c3x2/README.md`.
 - **C3X2:** `c3x2/disable-updates.sh` sets `auto_download=0` and
   `auto_install=0`, then guards `/home/bticino/bin/dedrifupdater`. The flags are
   not a download guarantee: a physical 1.1.2 unit downloaded 1.2.1 with both set
-  to zero. The guard is the installation enforcement mechanism.
+  to zero. The guard is the installation enforcement mechanism and is installed
+  automatically by the current constructor before normal networking is enabled.
 
 The two generations have different implementations and are not interchangeable.
 See `docs/UPDATE_CONTROL.md`.
@@ -108,7 +114,7 @@ make test
 
 The test creates a temporary key pair, installs each toolkit into a simulated
 USB volume, verifies all copied files, checks shell/Python syntax, exercises the
-C3X2 update guard's block/restore/tamper paths, and removes its temporary files.
+C3X2 update guard and persistent-network paths, and removes its temporary files.
 
 To create distribution ZIPs:
 

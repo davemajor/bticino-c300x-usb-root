@@ -9,7 +9,7 @@
 | C3X2 / PX30 / AArch64 | 1.1.2 | Physical root constructor and public-key OpenSSH confirmed | Yes |
 | C3X2 / PX30 / AArch64 | 1.0.8 | Same startup script, writable gadget, and compatible `libcrypto.so.3` found in firmware | Static support; not physically tested |
 | C3X2 / PX30 / AArch64 | 1.1.5 | Same condition; real `bt_daemon` passed QEMU loading tests | Static support; not physically tested |
-| C3X2 / PX30 / AArch64 | 1.2.1 | Same condition in the current public package | Static support; not physically tested |
+| C3X2 / PX30 / AArch64 | 1.2.1 | Physical root SSH and installer-guard block confirmed after official OTA update | Yes |
 | C3X2 / PX30 / AArch64 | Other or newer | Not analyzed | Unknown |
 | Recovery images | Any | Reduced startup environments may omit the USB-backed library path | No |
 

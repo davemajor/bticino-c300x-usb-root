@@ -2,8 +2,10 @@
 
 Physical, public-key-only root access for the **BTicino Classe 300X v2 / C3X2
 (344743), Rockchip PX30, aarch64**. One installation and one reboot start a root
-SSH server. No firmware-update bypass, bootloader modification, UART wiring, or
-rootfs write is required.
+SSH server, install a fail-closed firmware-update guard, and preserve normal
+networking. No firmware-update bypass, bootloader modification, or UART wiring is
+required. Device-side setup writes only the updater and firewall configuration,
+then restores the rootfs read-only.
 
 Use this only on your own device. The package intentionally makes the device
 accessible over SSH; use a trusted, preferably isolated, network.
@@ -15,7 +17,7 @@ accessible over SSH; use a trusted, preferably isolated, network.
 | **1.1.2** | **Confirmed on physical hardware** — root SSH obtained |
 | **1.0.8** | Vulnerable by direct firmware analysis; not physically tested |
 | **1.1.5** | Vulnerable by direct firmware analysis; real `bt_daemon` passed QEMU loading tests; not physically tested |
-| **1.2.1** | Vulnerable by direct firmware analysis; not physically tested |
+| **1.2.1** | **Confirmed on physical hardware** — official OTA update, root SSH, update guard, and normal networking after fresh-path reboot |
 | Other versions | Unknown; compare the files listed in `TECHNICAL.md` first |
 
 This package is **not** a drop-in payload for the older i.MX6 C300X firmware;
@@ -84,16 +86,22 @@ libcrypto.so.3
 libcrreal.so
 sshd_config
 authorized_keys
+disable-updates.sh
+allow-update.sh
+enable-normal-network.sh
 ```
 
 At boot, BTicino's root `bt_daemon-apps.sh` exports that directory through
 `LD_LIBRARY_PATH`. The `libcrypto` constructor runs once per boot, copies the SSH
-configuration and key to `extra/root-access`, inserts narrow WiFi SSH firewall
-exceptions, and launches OpenSSH with public-key-only authentication.
+configuration, key, and setup helpers to `extra/root-access`, inserts narrow WiFi
+SSH firewall exceptions, and launches OpenSSH with public-key-only
+authentication.
 
-The root filesystem and signed boot chain are not modified. The writable
-`extra/root-access` directory is created on the device. The SSH daemon uses the
-existing rootfs host key read-only.
+It then installs the update guard. Only after that succeeds does it disable the
+stock USB-lib anti-tamper branch in both firewall scripts, retain WiFi SSH rules,
+and restore normal networking. This prevents the stock network/Netatmo reboot
+loop. The signed boot chain is not modified. The rootfs is synced and restored
+read-only after setup; the SSH daemon uses its existing rootfs host key.
 
 Keep these USB-key files installed if you want SSH to return after a reboot.
 There is no separate proof stage in this release.
@@ -113,30 +121,46 @@ Successful status lines include:
 stage2 files installed: ... error=0 (ok)
 wlan SSH input firewall rule: ... error=0 (ok)
 wlan SSH output firewall rule: ... error=0 (ok)
+update guard setup: ... error=0 (ok)
+normal network setup: ... error=0 (ok)
 sshd diagnostics captured; stage2 complete: ... error=0 (ok)
 ```
 
-## Update safety
+## Update safety and normal networking
 
-Use an isolated WiFi network or VLAN with no usable WAN connection for the first
-boot. Domain/DNS blocking alone is not a reliable update safeguard.
+An isolated first-boot network remains a useful independent safeguard, but
+`auto_download=0` alone is not reliable. The constructor installs the installer
+guard before enabling general WiFi traffic. If guard setup fails, the normal
+network helper is not run and WiFi remains restricted to SSH.
 
-The stock firewall has an anti-tamper branch that restricts WiFi when `lib/` is
-non-empty. This package adds only the rules needed for an SSH conversation:
+The stock firewall otherwise exits early when `lib/` is non-empty, dropping
+normal WiFi traffic. On an unpatched unit this repeatedly restarted ConnMan and
+`bt_netatmo`, eventually causing supervisor reboots. The included network helper
+changes only that condition to `if false` in the IPv4 and IPv6 scripts and adds
+persistent public-key SSH exceptions. The normal firewall bodies are preserved.
+Originals are hash-verified and saved under `extra/root-access/network-fix`.
+
+Verify after boot:
 
 ```sh
-iptables -I INPUT 1 -i wlan0 -p tcp --dport 22 -j ACCEPT
-iptables -I OUTPUT 1 -o wlan0 -p tcp --sport 22 -j ACCEPT
+grep C3X2_NORMAL_NETWORK_V1 /etc/network/if-pre-up.d/iptables
+grep C3X2_NORMAL_NETWORK_V1 /etc/network/if-pre-up.d/iptables6
+grep C3X2_UPDATE_GUARD_V1 /home/bticino/bin/dedrifupdater
+mount | grep ' on / '
 ```
 
-These rules are not a general update-management feature. After obtaining the
-shell, back up the eMMC and configure a deliberate update policy before giving
-the device Internet access.
+To apply the network fix to an already rooted device with the old payload:
+
+```sh
+scp -i ~/.ssh/id_ed25519 enable-normal-network.sh root@DEVICE_IP:/var/tmp/
+ssh -i ~/.ssh/id_ed25519 root@DEVICE_IP 'sh /var/tmp/enable-normal-network.sh'
+```
 
 ### Policy flags and installer guard
 
-After obtaining root, copy both helpers and run `disable-updates.sh` **on the
-C3X2**:
+The current constructor runs this automatically. To reapply it after a firmware
+update or when upgrading an older rooted installation, copy both helpers and run
+`disable-updates.sh` **on the C3X2**:
 
 ```sh
 scp -i ~/.ssh/id_ed25519 disable-updates.sh allow-update.sh \
@@ -192,10 +216,13 @@ ssh -i ~/.ssh/id_ed25519 root@DEVICE_IP 'sh /var/tmp/allow-update.sh'
 This restores the original only after its hash and backup match, then turns the
 guard **off**. It does not change the policy flags, disable the constructor, or
 reboot. Do not run it until you intend to allow the next normal update request.
-Handle the constructor's anti-tamper firewall separately before an online update.
+The current payload already handles the anti-tamper firewall; an older rooted
+installation should run `enable-normal-network.sh` first.
 
-The base rooting installer itself does not write the rootfs; these optional
-update-control helpers modify the updater configuration and installer path.
+The host installer writes only the USB-key volume. Device-side setup modifies
+the updater configuration, installer path, and two firewall scripts, then
+restores `/` read-only. Per-version configuration and binary backups are retained
+under `extra/root-access`.
 
 ## Troubleshooting
 
@@ -226,30 +253,36 @@ library mappings when USB gadget export unmounts the volume.
 
 ## Removal
 
-From the root shell, stop the alternate daemon and remove its on-device config:
+The update guard and network fix intentionally survive removal of the USB
+constructor. Do not delete `extra/root-access` while you still need its backups.
 
-```sh
-kill "$(cat /var/run/sshd-c3x2.pid)"
-rm -rf /home/bticino/cfg/extra/root-access
-```
+For full stock restoration:
 
-Then restore the USB-key backup, or remove only these four installed files from
-`lib/` on the host:
+1. Restore the preserved updater with `allow-update.sh`, understanding that this
+   turns the installation guard **off**.
+2. Remount `/` writable and restore the correct current-firmware originals of
+   `fw_manager`, `iptables`, and `iptables6` from the hash-named backups under
+   `extra/root-access`. Verify their hashes against your saved copies, restore
+   modes/ownership, sync, and return `/` to read-only. Do not substitute an older
+   firmware's backup.
+3. Stop the alternate SSH daemon and remove the constructor files from `lib/`:
 
-```text
-libcrypto.so.3
-libcrreal.so
-sshd_config
-authorized_keys
-```
+   ```text
+   libcrypto.so.3
+   libcrreal.so
+   sshd_config
+   authorized_keys
+   disable-updates.sh
+   allow-update.sh
+   enable-normal-network.sh
+   ```
 
-Remove any old proof/status files you no longer need, eject, and reboot. Do not
-remove your only working access method before testing a replacement.
+4. Cleanly eject and reboot. Only remove `extra/root-access` after every intended
+   restoration has been verified and you no longer need those backups.
 
-The update-disable policy is independent of the root payload. Removing the
-payload does not restore automatic updates. To re-enable them, restore the
-preserved `fw_manager.before-disable-updates` file and reboot while connected to
-the intended update network.
+Do not remove your only working access method before testing a replacement. If
+you want updates to remain blocked, leave the installer guard and its backups in
+place even if you disable the root constructor.
 
 ## Source and verification
 

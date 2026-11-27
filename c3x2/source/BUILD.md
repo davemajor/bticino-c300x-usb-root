@@ -27,7 +27,7 @@ replace strings.
 The known working release shim SHA-256 is:
 
 ```text
-945332abc84d45c1970cde6d060ab53aa6f37df532a328e1dc967019f1aa7955
+42601ed561ec57dbc759af04530620292e6cc955a6ad1fc44d799461a8f14599
 ```
 
 A source rebuild was verified to have identical loadable/disassembled code and a

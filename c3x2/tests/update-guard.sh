@@ -27,12 +27,19 @@ EOF
 chmod 755 "$DEVICE/home/bticino/bin/dedrifupdater"
 cp -p "$DEVICE/home/bticino/bin/dedrifupdater" "$TMP/original"
 printf 'staged test package\n' > "$DEVICE/home/bticino/cfg/extra/FW/UPGRADE.fwz"
+cp -p "$DEVICE/home/bticino/cfg/fw_manager" "$TMP/fw_manager.original"
+CONFIG_OUTPUT=$(sha256sum "$DEVICE/home/bticino/cfg/fw_manager")
+CONFIG_SHA=${CONFIG_OUTPUT%% *}
 
 "$KIT/disable-updates.sh" > "$TMP/disable-1.out" 2>&1
 grep -q C3X2_UPDATE_GUARD_V1 "$DEVICE/home/bticino/bin/dedrifupdater"
 cmp "$TMP/original" "$DEVICE/home/bticino/bin/dedrifupdater.original"
 grep -q '^auto_install=0$' "$DEVICE/home/bticino/cfg/fw_manager"
 grep -q '^auto_download=0$' "$DEVICE/home/bticino/cfg/fw_manager"
+VERSIONED_CONFIG=$DEVICE/home/bticino/cfg/extra/root-access/fw_manager.$CONFIG_SHA.before-disable-updates
+test -f "$VERSIONED_CONFIG"
+cmp "$TMP/fw_manager.original" "$VERSIONED_CONFIG"
+test ! -x "$VERSIONED_CONFIG"
 
 set +e
 "$DEVICE/home/bticino/bin/dedrifupdater" > "$TMP/block.out" 2>&1

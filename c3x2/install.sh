@@ -35,6 +35,12 @@ for file in libcrypto.so.3 libcrreal.so sshd_config; do
         exit 1
     fi
 done
+for file in disable-updates.sh allow-update.sh enable-normal-network.sh; do
+    if [ ! -s "$BASE/$file" ]; then
+        echo "Missing setup helper: $BASE/$file" >&2
+        exit 1
+    fi
+done
 
 BACKUP=${BACKUP_DIR:-$PWD/c3x2-usbkey-backup-$(date +%Y%m%d-%H%M%S)}
 if [ -e "$BACKUP" ]; then
@@ -63,22 +69,31 @@ copy_payload "$BASE/payload/libcrypto.so.3" "$VOLUME/lib/libcrypto.so.3"
 copy_payload "$BASE/payload/libcrreal.so" "$VOLUME/lib/libcrreal.so"
 copy_payload "$BASE/payload/sshd_config" "$VOLUME/lib/sshd_config"
 copy_payload "$PUBKEY" "$VOLUME/lib/authorized_keys"
+for file in disable-updates.sh allow-update.sh enable-normal-network.sh; do
+    copy_payload "$BASE/$file" "$VOLUME/lib/$file"
+done
 find "$VOLUME/lib" -name '._*' -delete
 
 cmp "$BASE/payload/libcrypto.so.3" "$VOLUME/lib/libcrypto.so.3"
 cmp "$BASE/payload/libcrreal.so" "$VOLUME/lib/libcrreal.so"
 cmp "$BASE/payload/sshd_config" "$VOLUME/lib/sshd_config"
 cmp "$PUBKEY" "$VOLUME/lib/authorized_keys"
+for file in disable-updates.sh allow-update.sh enable-normal-network.sh; do
+    cmp "$BASE/$file" "$VOLUME/lib/$file"
+done
 sync
 
 cat <<EOF
 
-Installation verified. No rootfs or boot-chain files were changed.
+Installation verified. The host installer changed only the USB-key volume.
+
+At boot, the device constructor will install the update guard and disable the
+stock USB-lib anti-tamper branch while retaining the normal firewall and SSH.
+The device rootfs is restored read-only after those setup steps.
 
 Next:
   1. Cleanly eject the C300X2 volume.
-  2. Reboot the C3X2. For the first attempt, keep its WiFi network isolated
-     from the Internet.
+  2. Reboot the C3X2. An isolated first-boot network remains a useful safeguard.
   3. SSH as root using the private key matching $PUBKEY
 
      WiFi:  ssh -i /path/to/private_key root@DEVICE_IP

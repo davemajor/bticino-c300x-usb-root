@@ -40,6 +40,10 @@ research port is not included in this release.
 
 ### Policy flags are not enforcement
 
+The current C3X2 constructor runs `disable-updates.sh` automatically before it
+enables normal WiFi networking. The manual commands below are for reapplication
+after a later firmware update or when upgrading an older rooted installation.
+
 `c3x2/disable-updates.sh` sets:
 
 ```ini
@@ -87,7 +91,8 @@ ssh -i ~/.ssh/id_ed25519 root@DEVICE_IP 'sh /var/tmp/disable-updates.sh'
 
 The disable helper:
 
-- Preserves the updater configuration under `extra/root-access`.
+- Preserves the updater configuration under `extra/root-access`, including a
+  hash-named backup for each firmware's original configuration.
 - Calculates the real installer's SHA-256.
 - Preserves it as `/home/bticino/bin/dedrifupdater.original`.
 - Saves another version-specific copy under
@@ -130,9 +135,10 @@ ssh -i ~/.ssh/id_ed25519 root@DEVICE_IP 'sh /var/tmp/allow-update.sh'
 ```
 
 After this command, **the guard is off and the next normal update request can
-install firmware**. Run it only when an update is intended. The constructor's
-anti-tamper firewall is a separate issue and must be handled before an online
-update; allowing an update does not disable that firewall.
+install firmware**. Run it only when an update is intended. The current
+constructor's persistent network fix handles the anti-tamper firewall; an older
+rooted installation should apply `enable-normal-network.sh` before an online
+update.
 
 ### Scope and staged packages
 
@@ -149,9 +155,11 @@ package is housekeeping, not a substitute for the installation gate.
 
 A no-WAN VLAN remains a useful independent safeguard, but it persists only while
 the network policy does and does not neutralize an already downloaded package.
-The constructor's anti-tamper WiFi rules also block general connectivity, but
-they are not an update-management feature and can trigger network supervision
-problems.
+The stock constructor-triggered anti-tamper rules are not an update-management
+feature and previously caused network supervision reboots. The current package
+installs `enable-normal-network.sh` automatically after the guard succeeds. This
+disables only the anti-tamper condition, preserves the normal IPv4/IPv6 firewall,
+and retains WiFi SSH across reinitializations and reboots.
 
 Do not remove unrelated init services:
 

@@ -26,18 +26,53 @@
   idempotence, exact restoration, non-executable preserved copies, and tamper
   rejection.
 
+### Physical 1.2.1
+
+- The official OTA 1.2.1 package completed its normal and recovery update stages
+  and rebooted successfully into 1.2.1.
+- The existing payload was byte-compared with the release before re-enabling it.
+- The constructor reported zero errors through SSH launch and diagnostic capture.
+- Public-key SSH returned `uid=0(root) gid=0(root) groups=0(root)`; the device
+  version XML independently reported `1.2.1`.
+- The firmware update had removed the old guard and omitted the zero policy keys,
+  as expected for a rootfs replacement. The guard was reinstalled before WAN
+  access was restored.
+- The distinct 1.2.1 updater was preserved as a non-executable original with
+  SHA-256 `20663b7e440cfaf563db16bd4a494cc1bab4db6412679fec4b9af0a47f901f48`.
+  Direct guarded execution returned 126, and `/` was restored read-only.
+- The persistent network helper patched both stock firewall scripts, retained
+  IPv4/IPv6 WiFi SSH exceptions, removed active anti-tamper drops, and restored
+  `/` read-only.
+- Executing both patched scripts simulated firewall reinitialization without
+  losing SSH or network access. A subsequent full reboot retained root SSH,
+  gateway/DNS, guard, and normal firewall behavior without manual cleanup.
+- A fresh-path hardware test then restored the stock 1.2.1 updater, firewall,
+  and policy files before installing the revised payload. On one boot, the
+  constructor automatically recorded `update guard setup error=0` and
+  `normal network setup error=0`; root, networking, guard, and read-only rootfs
+  all passed without manual helper execution.
+- The earlier isolated tests also demonstrated the failure mechanism: blocked
+  gateway/DNS caused repeated Netatmo restarts and supervisor
+  `REBOOT (bt_netatmo.sh)` events. No new such event appeared after the fix.
+
 ### Emulation
 
 - AArch64 QEMU tests used firmware glibc and actual library dependency chains.
-- The real 1.1.5 `bt_daemon` loaded the final `libcrypto` shim and ran its
+- The real 1.1.5 `bt_daemon` loaded the earlier `libcrypto` shim and ran its
   constructor.
+- The revised constructor also ran under the real firmware daemon in QEMU. Its
+  test-only console variant showed SSH setup and diagnostics succeeding; when
+  the deliberately minimal VM lacked `/bin/sh`, guard setup failed and normal
+  networking remained disabled as designed.
+- The release constructor compiled cleanly with `-Wall -Wextra -Werror`.
 - The firmware `sshd -t` accepted the alternate configuration.
 
 ### Static versions
 
 The vulnerable startup script and writable USB configuration are present in
-1.0.8, 1.1.5, and 1.2.1. Physical 1.1.2 execution confirms the intermediate
-version. The other versions have not been physically tested.
+1.0.8, 1.1.5, and 1.2.1. Physical execution confirms 1.1.2 and 1.2.1. Versions
+1.0.8 and 1.1.5 remain untested on hardware; the revised helper path is claimed
+only for the two physical releases.
 
 ## C300X 3.0.6
 
