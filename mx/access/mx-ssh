@@ -1,0 +1,85 @@
+#!/bin/sh
+### BEGIN INIT INFO
+# Provides:          mx-ssh
+# Default-Start:     5
+# Short-Description: Independent public-key Dropbear instance
+### END INIT INFO
+
+DAEMON=/usr/sbin/dropbear
+KEYGEN=/usr/sbin/dropbearkey
+KEYDIR=/home/bticino/cfg/extra/dropbear
+PIDFILE=/var/run/mx-ssh.pid
+WATCHPID=/var/run/mx-ssh-watchdog.pid
+PORT=22
+INTERVAL=15
+
+gen_keys() {
+    mkdir -p "$KEYDIR" || return 1
+    chmod 700 "$KEYDIR" || return 1
+    for t in rsa ecdsa; do
+        k="$KEYDIR/dropbear_${t}_host_key"
+        if [ ! -s "$k" ]; then
+            "$KEYGEN" -t "$t" -f "$k" || return 1
+        fi
+    done
+}
+
+running() {
+    [ -s "$PIDFILE" ] &&
+        kill -0 "$(cat "$PIDFILE")" 2>/dev/null
+}
+
+start_daemon() {
+    running && return 0
+    rm -f "$PIDFILE" || return 1
+    "$DAEMON" -P "$PIDFILE" -p "$PORT" -s -g \
+        -r "$KEYDIR/dropbear_rsa_host_key" \
+        -r "$KEYDIR/dropbear_ecdsa_host_key"
+}
+
+watchdog() {
+    while :; do
+        sleep "$INTERVAL"
+        running || start_daemon
+    done
+}
+
+case "${1:-}" in
+    start)
+        gen_keys || exit 1
+        start_daemon || exit 1
+        if ! {
+            [ -s "$WATCHPID" ] &&
+                kill -0 "$(cat "$WATCHPID")" 2>/dev/null
+        }; then
+            watchdog </dev/null >/dev/null 2>&1 &
+            echo "$!" > "$WATCHPID"
+        fi
+        ;;
+    stop)
+        if [ -s "$WATCHPID" ]; then
+            kill "$(cat "$WATCHPID")" 2>/dev/null || true
+        fi
+        if running; then
+            kill "$(cat "$PIDFILE")" || exit 1
+        fi
+        rm -f "$PIDFILE" "$WATCHPID"
+        ;;
+    status)
+        if running; then
+            printf 'running (pid %s)\n' "$(cat "$PIDFILE")"
+        else
+            printf 'stopped\n'
+            exit 1
+        fi
+        ;;
+    restart)
+        "$0" stop || exit 1
+        sleep 1
+        "$0" start
+        ;;
+    *)
+        printf 'Usage: %s {start|stop|restart|status}\n' "$0" >&2
+        exit 1
+        ;;
+esac
