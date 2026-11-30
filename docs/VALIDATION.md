@@ -107,9 +107,55 @@ cleanly ejected, and the device was rebooted through root SSH. On the next boot:
 The normal USB-only rooting path therefore does not require the constructor
 after installation, and no eMMC/SDP rewrite is needed.
 
-## C300X 2.0.2 research
+## C300X 2.0.2
 
-A separate ARMhf `libcrypto.so.1.0.2` payload has been built for research. It is
-excluded from this release and is not presented as supported or physically
-confirmed. A future release needs its own QEMU, physical, access, update-control,
-and persistence validation.
+### Downgrade path
+
+The 3.0.6 vendor updater refuses downgrade to 2.0.2:
+
+```text
+<dedrifu> Object model compatibility OK
+<dedrifu> Version KO: current is 3.0.6, provided is 2.0.2
+```
+
+1.7.19 is also blocked on rev4 hardware because its bundle has no
+`zia_rev4.dtb`. The 2.0.2 installation therefore used the raw SDP/`ums` eMMC
+write path: stock 2.0.2 boot (p2/p5), recovery (p3), and rootfs (p6) images were
+written and read-back verified.
+
+### Payload
+
+The 2.0.2 payload uses the add-needed design required by the OpenSSL 1.0.2 ABI:
+the stock `libcrypto.so.1.0.2` is preserved with `patchelf --add-needed
+libcrreal.so`, and `libcrreal.so` is the constructor library. An empty-version
+shim fails on 2.0.2 because `libssl` has immediate versioned relocations.
+
+### Physical result
+
+- Constructor executed: `uid=0 euid=0 stack_restore=0 flexisip_state=0
+  root_access=0` in 11 processes.
+- Payload hashes on the device match the built package.
+- Public-key Dropbear running with an independent pidfile and persistent host
+  keys on p7.
+- Root SSH returns `uid=0(root) gid=0(root) groups=0(root)`.
+- Rootfs read-only; `WebDispatcher=` and `autoInstall=0` set.
+- SSH persists after the USB constructor is disabled and the device is
+  rebooted.
+
+### Client-side note
+
+The 2.0.2 Dropbear is 2017.75 and requires the legacy `ssh-rsa` signature
+algorithm from modern OpenSSH clients:
+
+```sh
+ssh -o PubkeyAcceptedAlgorithms=+ssh-rsa \
+  -i ~/.ssh/c300x_rsa -o IdentitiesOnly=yes root@DEVICE_IP
+```
+
+### FAT-corruption lesson
+
+An initial install failed because the USB-key FAT volume was not cleanly
+unmounted, corrupting the payload (`ld-linux` reported the shim as
+"statically linked"). After `fsck.vfat` and a clean reinstall with a proper
+`diskutil eject`, the payload ran correctly. Always eject the USB-key volume
+cleanly before rebooting.

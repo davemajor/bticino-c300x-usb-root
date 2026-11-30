@@ -11,9 +11,10 @@ The newer PX30 device is called **C3X2**, matching its vendor firmware prefix
 | Toolkit | Device | Firmware | Validation |
 | --- | --- | --- | --- |
 | `c300x/` | Classe 300X, 344642, i.MX6 Solo, ARMhf | 3.0.6 | Physical root SSH, update blocking, and persistence after constructor removal confirmed |
+| `c300x-2.0.2/` | Classe 300X, 344642, i.MX6 Solo, ARMhf | 2.0.2 | Physical root SSH, update blocking, and persistence confirmed; requires raw eMMC write because the 3.0.6 updater blocks downgrade |
 | `c3x2/` | Classe 300X v2, 344743, Rockchip PX30, AArch64 | 1.1.2, 1.2.1 | Physical root constructor and public-key OpenSSH confirmed; installer guard tested |
 | `c3x2/` | Same | 1.0.8, 1.1.5 | Vulnerable by direct firmware analysis; not physically tested |
-| C300X 2.0.2 | Previous generation | 2.0.2 | **Excluded from this release**; a separate `libcrypto.so.1.0.2` port is required |
+| C300X 1.7.19 | Previous generation | 1.7.19 | **Blocked on rev4 hardware**; the 1.7.19 bundle has no `zia_rev4.dtb` |
 
 The current public C3X2 firmware is 1.2.1 as of 2026-11-27. A device-specific
 OTA manifest is not public, so staged rollouts remain possible.
@@ -48,6 +49,31 @@ ssh -i ~/.ssh/id_ed25519 -o IdentitiesOnly=yes root@DEVICE_IP
 After confirming the persistent rc5 startup link, the USB constructor can be
 disabled without losing SSH. Full instructions: `c300x/README.md`.
 
+### C300X 2.0.2
+
+The 3.0.6 vendor updater refuses downgrade to 2.0.2, so 2.0.2 must be written
+directly to eMMC partitions p2/p3/p5/p6 via the SDP/`ums` path (see
+`c300x-2.0.2/README.md`). Once 2.0.2 is running, install the payload with the
+normal unit's `C300X` volume mounted:
+
+```sh
+./c300x-2.0.2/install.sh /Volumes/C300X ~/.ssh/c300x_rsa.pub
+```
+
+Eject and perform an orderly shutdown. On the next boot the constructor installs
+public-key-only Dropbear, disables automatic updates, suppresses the
+reduced-operations branch, and restores the rootfs read-only.
+
+The 2.0.2 Dropbear is 2017.75 and requires the legacy `ssh-rsa` signature
+algorithm from modern OpenSSH clients:
+
+```sh
+ssh -o PubkeyAcceptedAlgorithms=+ssh-rsa \
+  -i ~/.ssh/c300x_rsa -o IdentitiesOnly=yes root@DEVICE_IP
+```
+
+Full instructions: `c300x-2.0.2/README.md`.
+
 ### C3X2
 
 With the C3X2's `C300X2` volume mounted:
@@ -78,8 +104,8 @@ separately. Full instructions: `c3x2/README.md`.
 
 ## Update controls
 
-- **C300X:** the constructor installs `WebDispatcher=` and `autoInstall=0` in
-  `/home/bticino/cfg/SmartToolHLS`.
+- **C300X (2.0.2 and 3.0.6):** the constructor installs `WebDispatcher=` and
+  `autoInstall=0` in `/home/bticino/cfg/SmartToolHLS`.
 - **C3X2:** `c3x2/disable-updates.sh` sets `auto_download=0` and
   `auto_install=0`, then guards `/home/bticino/bin/dedrifupdater`. The flags are
   not a download guarantee: a physical 1.1.2 unit downloaded 1.2.1 with both set
@@ -93,6 +119,7 @@ See `docs/UPDATE_CONTROL.md`.
 
 ```text
 c300x/                 C300X 3.0.6 installer, payload, access stage, and source
+c300x-2.0.2/           C300X 2.0.2 installer, payload, access stage, and source
 c3x2/                  C3X2 installer, payload, update guard helpers, and source
 docs/                  Compatibility, validation, update controls, and recovery
 licenses/              Shared OpenSSL license materials

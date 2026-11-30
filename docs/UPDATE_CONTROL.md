@@ -4,9 +4,10 @@ Update notification, package download, and firmware installation are separate
 stages. A setting that affects one stage must not be presented as proof that the
 others are blocked.
 
-## C300X 3.0.6
+## C300X (2.0.2 and 3.0.6)
 
-The USB constructor installs the proven `SmartToolHLS` configuration:
+Both the 2.0.2 and 3.0.6 USB constructors install the proven `SmartToolHLS`
+configuration:
 
 ```ini
 /home/bticino/cfg/SmartToolHLS
@@ -21,7 +22,7 @@ ManageCloudRegistration=0
 - `autoInstall=0` alone does not prevent downloading.
 - Keep `TestMode=0`; test mode can obtain the dispatcher elsewhere.
 
-The current physical unit returned these values after installation and after a
+The current physical units returned these values after installation and after a
 reboot with the constructor disabled.
 
 ### Separate local package path
@@ -33,8 +34,12 @@ On 2.0.2, `/etc/rcS.d/S96-dedrifu.sh` also checks for:
 ```
 
 That is separate from the SmartToolHLS cloud path (`extra/FW/UPGRADE.fwz`).
-Inspect a staged local package before rebooting after recovery. The C300X 2.0.2
-research port is not included in this release.
+Inspect a staged local package before rebooting after recovery. The 3.0.6 image
+has `S95-dedrifu_env.sh` but no corresponding `S96-dedrifu.sh` apply link.
+
+The 3.0.6 vendor updater refuses downgrade to 2.0.2
+(`Version KO: current is 3.0.6, provided is 2.0.2`), so 2.0.2 must be written
+directly to eMMC partitions p2/p3/p5/p6 via the SDP/`ums` path.
 
 ## C3X2
 

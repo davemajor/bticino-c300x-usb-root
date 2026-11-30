@@ -5,7 +5,8 @@
 | Device | Firmware | Vulnerability evidence | Supported in this release |
 | --- | --- | --- | --- |
 | C300X / i.MX6 / ARMhf | 3.0.6 | Root constructor, public-key Dropbear, update blocking, and constructor-free persistence physically confirmed | Yes |
-| C300X / i.MX6 / ARMhf | 2.0.2 | Same startup condition found by firmware analysis, but different OpenSSL ABI and older runtime | **No; excluded** |
+| C300X / i.MX6 / ARMhf | 2.0.2 | Root constructor, public-key Dropbear, update blocking, and persistence physically confirmed after raw eMMC write; vendor updater blocks 3.0.6 → 2.0.2 downgrade | Yes |
+| C300X / i.MX6 / ARMhf | 1.7.19 | Payload built and QEMU-validated, but the 1.7.19 bundle has no `zia_rev4.dtb` and is rejected by the updater on rev4 hardware | **No; blocked on rev4** |
 | C3X2 / PX30 / AArch64 | 1.1.2 | Physical root constructor and public-key OpenSSH confirmed | Yes |
 | C3X2 / PX30 / AArch64 | 1.0.8 | Same startup script, writable gadget, and compatible `libcrypto.so.3` found in firmware | Static support; not physically tested |
 | C3X2 / PX30 / AArch64 | 1.1.5 | Same condition; real `bt_daemon` passed QEMU loading tests | Static support; not physically tested |

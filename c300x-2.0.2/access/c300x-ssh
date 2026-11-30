@@ -1,0 +1,73 @@
+#!/bin/sh
+### BEGIN INIT INFO
+# Provides:          c300x-ssh
+# Default-Start:     5
+# Short-Description: Independent public-key Dropbear instance
+### END INIT INFO
+
+# The factory stop targets /var/run/dropbear.pid. This instance deliberately
+# uses a different pidfile and persistent host keys on p7.
+DAEMON=/usr/sbin/dropbear
+KEYGEN=/usr/sbin/dropbearkey
+KEYDIR=/home/bticino/cfg/extra/dropbear
+PIDFILE=/var/run/c300x-ssh.pid
+WATCHPID=/var/run/c300x-ssh-watchdog.pid
+PORT=22
+INTERVAL=15
+
+gen_keys() {
+    mkdir -p "$KEYDIR" && chmod 700 "$KEYDIR"
+    for t in rsa ecdsa; do
+        k="$KEYDIR/dropbear_${t}_host_key"
+        [ -s "$k" ] || { rm -f "$k"; "$KEYGEN" -t "$t" -f "$k" >/dev/null 2>&1; }
+    done
+}
+
+running() {
+    [ -s "$PIDFILE" ] && kill -0 "$(cat "$PIDFILE")" 2>/dev/null
+}
+
+start_daemon() {
+    running && return 0
+    rm -f "$PIDFILE"
+    # Public-key only; passwords and root-password login are disabled.
+    "$DAEMON" -P "$PIDFILE" -p "$PORT" -s -g \
+        -r "$KEYDIR/dropbear_rsa_host_key" \
+        -r "$KEYDIR/dropbear_ecdsa_host_key"
+}
+
+watchdog() {
+    while :; do
+        sleep "$INTERVAL"
+        running || start_daemon
+    done
+}
+
+case "$1" in
+  start)
+    gen_keys
+    start_daemon
+    if ! { [ -s "$WATCHPID" ] && kill -0 "$(cat "$WATCHPID")" 2>/dev/null; }; then
+        watchdog </dev/null >/dev/null 2>&1 &
+        echo $! > "$WATCHPID"
+    fi
+    ;;
+  stop)
+    [ -s "$WATCHPID" ] && kill "$(cat "$WATCHPID")" 2>/dev/null || true
+    running && kill "$(cat "$PIDFILE")"
+    rm -f "$PIDFILE" "$WATCHPID"
+    ;;
+  status)
+    running && echo "running (pid $(cat "$PIDFILE"))" || { echo stopped; exit 1; }
+    ;;
+  restart)
+    "$0" stop
+    sleep 1
+    "$0" start
+    ;;
+  *)
+    echo "Usage: $0 {start|stop|restart|status}" >&2
+    exit 1
+    ;;
+esac
+exit 0
