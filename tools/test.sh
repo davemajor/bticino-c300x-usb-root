@@ -71,13 +71,31 @@ for kit in c300x c300x-2.0.2 c3x2; do
         cmp "$ROOT/$kit/access/c300x-ssh" "$volume/lib/c300x-ssh"
         cmp "$ROOT/$kit/access/enable-root.sh" "$volume/lib/enable-root.sh"
     else
-        cmp "$ROOT/c3x2/payload/sshd_config" "$volume/lib/sshd_config"
+        sed 's/@@SSH_LOG_LEVEL@@/ERROR/' "$ROOT/c3x2/payload/sshd_config" > "$TMP/expected-sshd_config"
+        cmp "$TMP/expected-sshd_config" "$volume/lib/sshd_config"
         for helper in disable-updates.sh allow-update.sh enable-normal-network.sh; do
             cmp "$ROOT/c3x2/$helper" "$volume/lib/$helper"
         done
     fi
     printf '%s simulated-volume install: PASS\n' "$kit"
 done
+
+# c3x2 install.sh: SSH_LOG_LEVEL default, override, and validation.
+c3x2_volume=$TMP/c3x2-loglevel-volume
+mkdir -p "$c3x2_volume/common-licenses"
+printf 'Test C300X USB-key volume\n' > "$c3x2_volume/README"
+
+SSH_LOG_LEVEL=DEBUG1 BACKUP_DIR="$TMP/c3x2-loglevel-backup" \
+    "$ROOT/c3x2/install.sh" "$c3x2_volume" "$TMP/testkey.pub" >/dev/null
+sed 's/@@SSH_LOG_LEVEL@@/DEBUG1/' "$ROOT/c3x2/payload/sshd_config" > "$TMP/expected-sshd_config-debug1"
+cmp "$TMP/expected-sshd_config-debug1" "$c3x2_volume/lib/sshd_config"
+
+if SSH_LOG_LEVEL=VERBOSE "$ROOT/c3x2/install.sh" "$c3x2_volume" "$TMP/testkey.pub" \
+    >/dev/null 2>&1; then
+    echo "c3x2/install.sh accepted an invalid SSH_LOG_LEVEL" >&2
+    exit 1
+fi
+printf 'c3x2 SSH_LOG_LEVEL override/validation: PASS\n'
 
 printf 'Shell and Python syntax checks: PASS\n'
 printf 'All offline tests passed.\n'

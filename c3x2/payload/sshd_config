@@ -29,6 +29,6 @@ PrintMotd no
 Compression no
 ClientAliveInterval 15
 ClientAliveCountMax 4
-LogLevel DEBUG1
+LogLevel @@SSH_LOG_LEVEL@@
 
 Subsystem sftp /usr/libexec/sftp-server

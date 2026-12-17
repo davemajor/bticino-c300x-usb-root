@@ -29,6 +29,15 @@ if ! ssh-keygen -lf "$PUBKEY" >/dev/null; then
     exit 1
 fi
 
+SSH_LOG_LEVEL=${SSH_LOG_LEVEL:-ERROR}
+case "$SSH_LOG_LEVEL" in
+    QUIET|ERROR|DEBUG1) ;;
+    *)
+        echo "Invalid SSH_LOG_LEVEL: $SSH_LOG_LEVEL (use QUIET, ERROR, or DEBUG1)" >&2
+        exit 1
+        ;;
+esac
+
 for file in libcrypto.so.3 libcrreal.so sshd_config; do
     if [ ! -s "$BASE/payload/$file" ]; then
         echo "Missing payload file: $BASE/payload/$file" >&2
@@ -67,7 +76,10 @@ copy_payload() {
 mkdir -p "$VOLUME/lib"
 copy_payload "$BASE/payload/libcrypto.so.3" "$VOLUME/lib/libcrypto.so.3"
 copy_payload "$BASE/payload/libcrreal.so" "$VOLUME/lib/libcrreal.so"
-copy_payload "$BASE/payload/sshd_config" "$VOLUME/lib/sshd_config"
+RENDERED_SSHD_CONFIG=$(mktemp "${TMPDIR:-/tmp}/c3x2-sshd_config.XXXXXX")
+trap 'rm -f "$RENDERED_SSHD_CONFIG"' EXIT
+sed "s/@@SSH_LOG_LEVEL@@/$SSH_LOG_LEVEL/" "$BASE/payload/sshd_config" > "$RENDERED_SSHD_CONFIG"
+copy_payload "$RENDERED_SSHD_CONFIG" "$VOLUME/lib/sshd_config"
 copy_payload "$PUBKEY" "$VOLUME/lib/authorized_keys"
 for file in disable-updates.sh allow-update.sh enable-normal-network.sh; do
     copy_payload "$BASE/$file" "$VOLUME/lib/$file"
@@ -76,7 +88,7 @@ find "$VOLUME/lib" -name '._*' -delete
 
 cmp "$BASE/payload/libcrypto.so.3" "$VOLUME/lib/libcrypto.so.3"
 cmp "$BASE/payload/libcrreal.so" "$VOLUME/lib/libcrreal.so"
-cmp "$BASE/payload/sshd_config" "$VOLUME/lib/sshd_config"
+cmp "$RENDERED_SSHD_CONFIG" "$VOLUME/lib/sshd_config"
 cmp "$PUBKEY" "$VOLUME/lib/authorized_keys"
 for file in disable-updates.sh allow-update.sh enable-normal-network.sh; do
     cmp "$BASE/$file" "$VOLUME/lib/$file"
@@ -90,6 +102,8 @@ Installation verified. The host installer changed only the USB-key volume.
 At boot, the device constructor will install the update guard and disable the
 stock USB-lib anti-tamper branch while retaining the normal firewall and SSH.
 The device rootfs is restored read-only after those setup steps.
+
+sshd LogLevel: $SSH_LOG_LEVEL (override with SSH_LOG_LEVEL=QUIET|ERROR|DEBUG1).
 
 Next:
   1. Cleanly eject the C300X2 volume.

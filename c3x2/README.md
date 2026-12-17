@@ -60,6 +60,15 @@ included in or copied by this package.
      ./install.sh /Volumes/C300X2 /path/to/key.pub
    ```
 
+   The installed sshd's `LogLevel` defaults to `ERROR`. `DEBUG1` generated over
+   1 MB of logs in RAM in under 10 hours on one physical unit, so it isn't the
+   default; use it only while actively debugging a connection issue, and
+   `QUIET` to suppress logging entirely:
+
+   ```sh
+   SSH_LOG_LEVEL=DEBUG1 ./install.sh /Volumes/C300X2 /path/to/key.pub
+   ```
+
 3. Cleanly eject the volume and reboot the C3X2.
 4. Wait for normal userspace startup and connect:
 
