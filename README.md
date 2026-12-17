@@ -194,6 +194,12 @@ OpenSSL-derived libraries retain the notices in `licenses/`.
 This is independent research and is not affiliated with or endorsed by BTicino,
 Legrand, NXP, Rockchip, or Home Assistant.
 
+## Credits
+
+The `mx/` Classe 300EOS toolkit was contributed by
+[r0bb10](https://github.com/r0bb10), including the physical validation on
+firmware 4.0.18 that confirms it works.
+
 ## Support this work
 
 If this has been valuable for you, you can say thanks here:
