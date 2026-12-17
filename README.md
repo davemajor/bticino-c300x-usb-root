@@ -1,6 +1,6 @@
 # C300X USB root
 
-Local-root toolkits for the BTicino Classe 300X and Classe 300X v2.
+Local-root toolkits for the BTicino Classe 300X, Classe 300X v2, and Classe 300EOS.
 
 The repository name uses **C300X** for the previous-generation i.MX6 device.
 The newer PX30 device is called **C3X2**, matching its vendor firmware prefix
@@ -14,6 +14,7 @@ The newer PX30 device is called **C3X2**, matching its vendor firmware prefix
 | `c300x-2.0.2/` | Classe 300X, 344642, i.MX6 Solo, ARMhf | 2.0.2 | Physical root SSH, update blocking, and persistence confirmed; requires raw eMMC write because the 3.0.6 updater blocks downgrade |
 | `c3x2/` | Classe 300X v2, 344743, Rockchip PX30, AArch64 | 1.1.2, 1.2.1 | Physical root constructor and public-key OpenSSH confirmed; installer guard tested |
 | `c3x2/` | Same | 1.0.8, 1.1.5 | Vulnerable by direct firmware analysis; not physically tested |
+| `mx/` | Classe 300EOS / MX, AArch64 | 4.0.18 | Root constructor, public-key Dropbear over WLAN, read-only rootfs, and persistence with constructor disabled physically confirmed using the earlier build |
 | C300X 1.7.19 | Previous generation | 1.7.19 | **Blocked on rev4 hardware**; the 1.7.19 bundle has no `zia_rev4.dtb` |
 
 The current public C3X2 firmware is 1.2.1 as of 2026-11-27. A device-specific
@@ -102,6 +103,24 @@ occur. For an intentional update, `allow-update.sh` verifies and restores the
 original installer. Older rooted installs can apply `enable-normal-network.sh`
 separately. Full instructions: `c3x2/README.md`.
 
+### Classe 300EOS / MX
+
+Physically tested on **4.0.18**, using an OpenSSL 1.1.1k donor library from
+**MX 3.4.13**. With the normal unit's `C300EOS` volume mounted:
+
+```sh
+./mx/install.sh /Volumes/C300EOS ~/.ssh/id_ed25519.pub
+```
+
+The installer has been tested on a simulated volume; physical installation used
+manual file copying. Cleanly eject and reboot through the device UI. The helper
+installs persistent public-key-only Dropbear access and disables reduced
+operations, without changing update controls or firewall rules.
+
+On Windows, if only RNDIS appears, check that the parent device uses the
+**USB Composite Device** driver. Full instructions and the distinction between
+the physically tested and renamed/rebuilt artifacts: [mx/README.md](mx/README.md).
+
 ## Update controls
 
 - **C300X (2.0.2 and 3.0.6):** the constructor installs `WebDispatcher=` and
@@ -111,6 +130,7 @@ separately. Full instructions: `c3x2/README.md`.
   not a download guarantee: a physical 1.1.2 unit downloaded 1.2.1 with both set
   to zero. The guard is the installation enforcement mechanism and is installed
   automatically by the current constructor before normal networking is enabled.
+- **MX:** update controls are unchanged; this toolkit does not block updates.
 
 The two generations have different implementations and are not interchangeable.
 See `docs/UPDATE_CONTROL.md`.
@@ -121,6 +141,7 @@ See `docs/UPDATE_CONTROL.md`.
 c300x/                 C300X 3.0.6 installer, payload, access stage, and source
 c300x-2.0.2/           C300X 2.0.2 installer, payload, access stage, and source
 c3x2/                  C3X2 installer, payload, update guard helpers, and source
+mx/                    Classe 300EOS installer, payload, Dropbear access, and source
 docs/                  Compatibility, validation, update controls, and recovery
 licenses/              Shared OpenSSL license materials
 tools/test.sh          Offline installer and syntax tests
@@ -139,7 +160,7 @@ and `ssh-keygen`:
 make test
 ```
 
-The test creates a temporary key pair, installs each toolkit into a simulated
+The test creates a temporary key pair, installs the C300X/C3X2 toolkits into simulated
 USB volume, verifies all copied files, checks shell/Python syntax, exercises the
 C3X2 update guard and persistent-network paths, and removes its temporary files.
 
@@ -152,15 +173,18 @@ make package
 This runs the tests and writes device-specific archives and SHA-256 checksums
 under `dist/`.
 
+The shared test/package scripts do not yet include MX.
+
 ## Security
 
-Both toolkits intentionally create persistent root access. Use public keys,
+These toolkits intentionally create persistent root access. Use public keys,
 protect the corresponding private key, and do not expose the device to an
 untrusted network. Read `SECURITY.md` before installation.
 
 The firmware's normal update path may overwrite modifications. Keep the device
 offline until the appropriate update controls are installed. On C3X2, verify
 that the installer guard is active rather than relying on policy flags alone.
+MX does not install update blocking.
 
 ## License and affiliation
 
